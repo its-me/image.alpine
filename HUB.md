@@ -53,20 +53,28 @@ Each variant builds whatever platforms Docker Hub currently publishes for `alpin
 | Tag pattern | Description |
 |-------------|-------------|
 | `latest` | `latest` base image |
+| `YYMMDD` | date-stamped `latest` base image |
 | `<alpine version>` | `latest` base image, stamped with the underlying Alpine version (e.g. `3.24.1`) |
 | `python` | `latest` Python image |
+| `python-YYMMDD` | date-stamped `latest` Python image |
 | `<alpine version>-python` | `latest` Python image, stamped with the underlying Alpine version |
 | `uv` | `latest` uv image |
+| `uv-YYMMDD` | date-stamped `latest` uv image |
 | `uv-<uv version>` | `latest` uv image, stamped with the bundled uv release (e.g. `uv-0.11.32`) |
 | `ruff` | `latest` ruff image |
+| `ruff-YYMMDD` | date-stamped `latest` ruff image |
 | `ruff-<ruff version>` | `latest` ruff image, stamped with the bundled ruff release (e.g. `ruff-0.17.6`) |
 | `edge` | `edge` base image |
+| `edge-YYMMDD` | date-stamped `edge` base image |
 | `<snapshot date>` | `edge` base image, stamped with the upstream snapshot date embedded in Alpine's edge version (e.g. `20260805`), same as the official `alpine` image |
 | `edge-python` | `edge` Python image |
+| `edge-python-YYMMDD` | date-stamped `edge` Python image |
 | `<snapshot date>-edge-python` | `edge` Python image, stamped with the upstream snapshot date |
 | `edge-uv` | `edge` uv image |
+| `edge-uv-YYMMDD` | date-stamped `edge` uv image |
 | `edge-uv-<uv version>` | `edge` uv image, stamped with the bundled uv release |
 | `edge-ruff` | `edge` ruff image |
+| `edge-ruff-YYMMDD` | date-stamped `edge` ruff image |
 | `edge-ruff-<ruff version>` | `edge` ruff image, stamped with the bundled ruff release |
 
 Source: https://github.com/its-me/image.alpine

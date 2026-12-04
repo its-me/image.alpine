@@ -175,7 +175,7 @@ jobs:
         id: tags
         env:
           VERSION: ${{ needs.resolve-version-base.outputs.tag_version }}
-        run: echo "list=$BASE_TAG $VERSION" >> "$GITHUB_OUTPUT"
+        run: echo "list=$BASE_TAG $(date -u +%y%m%d) $VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Create manifest
         env:
@@ -346,7 +346,7 @@ jobs:
         id: tags
         env:
           VERSION: ${{ needs.resolve-version-python.outputs.tag_version }}
-        run: echo "list=$PYTHON_TAG $VERSION-$PYTHON_TAG" >> "$GITHUB_OUTPUT"
+        run: echo "list=$PYTHON_TAG $PYTHON_TAG-$(date -u +%y%m%d) $VERSION-$PYTHON_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Create manifest
         env:
@@ -534,7 +534,7 @@ jobs:
         id: tags
         env:
           UV_VERSION: ${{ needs.resolve-version-uv.outputs.uv_version }}
-        run: echo "list=$UV_TAG $UV_TAG-$UV_VERSION" >> "$GITHUB_OUTPUT"
+        run: echo "list=$UV_TAG $UV_TAG-$(date -u +%y%m%d) $UV_TAG-$UV_VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Create manifest
         env:
@@ -722,7 +722,7 @@ jobs:
         id: tags
         env:
           RUFF_VERSION: ${{ needs.resolve-version-ruff.outputs.ruff_version }}
-        run: echo "list=$RUFF_TAG $RUFF_TAG-$RUFF_VERSION" >> "$GITHUB_OUTPUT"
+        run: echo "list=$RUFF_TAG $RUFF_TAG-$(date -u +%y%m%d) $RUFF_TAG-$RUFF_VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Create manifest
         env:
