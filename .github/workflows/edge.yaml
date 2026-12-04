@@ -11,6 +11,7 @@ env:
   BASE_TAG: edge
   PYTHON_TAG: edge-python
   UV_TAG: edge-uv
+  RUFF_TAG: edge-ruff
 
 jobs:
   resolve-version-base:
@@ -24,6 +25,7 @@ jobs:
       tag_version: ${{ steps.version.outputs.tag_value }}
       base_matrix: ${{ steps.platforms.outputs.base_matrix }}
       uv_matrix: ${{ steps.platforms.outputs.uv_matrix }}
+      ruff_matrix: ${{ steps.platforms.outputs.ruff_matrix }}
     steps:
       - uses: actions/checkout@v7
 
@@ -53,7 +55,8 @@ jobs:
       # matrix is resolved from the upstream manifest instead of hardcoded.
       # The uv matrix additionally drops linux/ppc64le (uv publishes no build
       # for it at all) and linux/s390x (uv only publishes a glibc build,
-      # unusable on musl-based Alpine).
+      # unusable on musl-based Alpine). The ruff matrix drops the same two plus
+      # linux/riscv64, for which ruff publishes no musl build.
       - name: Resolve platforms
         id: platforms
         run: |
@@ -75,9 +78,11 @@ jobs:
           base=$(jq -nc --argjson known "$known" --argjson avail "$available" \
             '{include: [$known[] | select(. as $k | $avail | any(.arch == $k.arch and .variant == $k.variant)) | {platform, runner, qemu}]}')
           uv=$(jq -c '.include |= map(select(.platform != "linux/ppc64le" and .platform != "linux/s390x"))' <<<"$base")
+          ruff=$(jq -c '.include |= map(select(.platform != "linux/ppc64le" and .platform != "linux/s390x" and .platform != "linux/riscv64"))' <<<"$base")
 
           echo "base_matrix=$base" >> "$GITHUB_OUTPUT"
           echo "uv_matrix=$uv" >> "$GITHUB_OUTPUT"
+          echo "ruff_matrix=$ruff" >> "$GITHUB_OUTPUT"
 
   build-base:
     name: Build base (${{ matrix.platform }})
@@ -577,3 +582,191 @@ jobs:
           destination-username: ${{ secrets.QUAY_USERNAME }}
           destination-password: ${{ secrets.QUAY_TOKEN }}
           tags: ${{ needs.assemble-uv.outputs.tags }}
+
+  resolve-version-ruff:
+    name: Resolve ruff version
+    needs: assemble-python
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+      ruff_version: ${{ steps.ruff-release.outputs.value }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Resolved once here and passed as a build-arg to every matrix build, so
+      # all architectures build the exact same ruff release instead of each of
+      # the per-arch builds independently (and possibly inconsistently)
+      # resolving "latest" on its own.
+      - name: Resolve ruff release
+        id: ruff-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api repos/astral-sh/ruff/releases/latest --jq .tag_name)
+          if [ -z "$tag" ]; then
+            echo "::error::failed to resolve ruff release tag" >&2
+            exit 1
+          fi
+          echo "value=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve version
+        id: version
+        run: |
+          template=$(awk '$1=="FROM"{img=$2} END{print img}' Dockerfile.ruff)
+          image=${template//\$\{PYTHON_TAG\}/$PYTHON_TAG}
+          docker pull "$image"
+          version=$(docker run --rm "$image" sh -c '. /etc/os-release && echo "$VERSION_ID"')
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
+  build-ruff:
+    name: Build ruff (${{ matrix.platform }})
+    needs: [resolve-version-ruff, resolve-version-base]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.resolve-version-base.outputs.ruff_matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up QEMU
+        if: matrix.qemu
+        uses: docker/setup-qemu-action@v4
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.ruff
+          platforms: ${{ matrix.platform }}
+          build-args: |
+            BASE_TAG=${{ env.BASE_TAG }}
+            PYTHON_TAG=${{ env.PYTHON_TAG }}
+            VERSION=${{ needs.resolve-version-ruff.outputs.version }}
+            RUFF_VERSION=${{ needs.resolve-version-ruff.outputs.ruff_version }}
+          outputs: type=image,name=ghcr.io/its-me/${{ env.REPOSITORY }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Prepare
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          echo "PLATFORM_PAIR=${PLATFORM//\//-}" >> $GITHUB_ENV
+
+      - name: Export digest
+        run: |
+          mkdir -p /tmp/digests
+          touch "/tmp/digests/${DIGEST#sha256:}"
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+
+      - name: Upload digest
+        uses: actions/upload-artifact@v7
+        with:
+          name: ruff-digest-${{ env.PLATFORM_PAIR }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  assemble-ruff:
+    name: Assemble ruff in GHCR
+    needs: [build-ruff, resolve-version-ruff]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tags: ${{ steps.tags.outputs.list }}
+    steps:
+      - name: Download digests
+        uses: actions/download-artifact@v8
+        with:
+          path: /tmp/digests
+          pattern: ruff-digest-*
+          merge-multiple: true
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Resolve tags
+        id: tags
+        env:
+          RUFF_VERSION: ${{ needs.resolve-version-ruff.outputs.ruff_version }}
+        run: echo "list=$RUFF_TAG $RUFF_TAG-$RUFF_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Create manifest
+        env:
+          TAGS: ${{ steps.tags.outputs.list }}
+        run: |
+          for tag in $TAGS; do
+            docker buildx imagetools create \
+              --tag ghcr.io/its-me/$REPOSITORY:$tag \
+              $(printf "ghcr.io/its-me/$REPOSITORY@sha256:%s " $(ls /tmp/digests))
+          done
+
+  push-ruff-hub:
+    name: Deploy ruff to Docker Hub
+    needs: assemble-ruff
+    runs-on: ubuntu-slim
+    permissions:
+      packages: read
+    steps:
+      - uses: its-me/action.image.mirror@v1
+        with:
+          source: ghcr.io/its-me/${{ env.REPOSITORY }}
+          source-username: ${{ github.actor }}
+          source-password: ${{ secrets.GITHUB_TOKEN }}
+          destination: ${{ secrets.HUB_USERNAME }}/${{ env.REPOSITORY }}
+          destination-username: ${{ secrets.HUB_USERNAME }}
+          destination-password: ${{ secrets.HUB_TOKEN }}
+          tags: ${{ needs.assemble-ruff.outputs.tags }}
+
+  push-ruff-quay:
+    name: Deploy ruff to Quay.io
+    needs: assemble-ruff
+    runs-on: ubuntu-slim
+    permissions:
+      packages: read
+    steps:
+      - name: Resolve Quay namespace
+        id: namespace
+        env:
+          QUAY_NAMESPACE: ${{ secrets.QUAY_USERNAME }}
+        run: echo "value=${QUAY_NAMESPACE%%+*}" >> "$GITHUB_OUTPUT"
+
+      - uses: its-me/action.image.mirror@v1
+        with:
+          source: ghcr.io/its-me/${{ env.REPOSITORY }}
+          source-username: ${{ github.actor }}
+          source-password: ${{ secrets.GITHUB_TOKEN }}
+          destination: quay.io/${{ steps.namespace.outputs.value }}/${{ env.REPOSITORY }}
+          destination-username: ${{ secrets.QUAY_USERNAME }}
+          destination-password: ${{ secrets.QUAY_TOKEN }}
+          tags: ${{ needs.assemble-ruff.outputs.tags }}

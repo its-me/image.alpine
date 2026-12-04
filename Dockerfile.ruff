@@ -1,0 +1,43 @@
+ARG PYTHON_TAG=python
+FROM ghcr.io/its-me/alpine:${PYTHON_TAG}
+
+ARG PYTHON_TAG
+ARG VERSION
+ARG RUFF_VERSION
+ARG TARGETARCH
+ARG TARGETVARIANT
+LABEL org.opencontainers.image.version=$VERSION
+LABEL org.opencontainers.image.source=https://github.com/its-me/image.alpine
+LABEL org.opencontainers.image.title="alpine-ruff"
+LABEL org.opencontainers.image.description="Extends the alpine-python image with ruff, installed from the official prebuilt musl release binary"
+LABEL org.opencontainers.image.licenses="MIT"
+LABEL org.opencontainers.image.authors="Sergey Kanafyev <sergeykanafyev@gmail.com>"
+LABEL org.opencontainers.image.base.name="ghcr.io/its-me/alpine:${PYTHON_TAG}"
+
+# ruff publishes prebuilt musl binaries for every platform built here (the
+# workflow drops linux/ppc64le, linux/riscv64 and linux/s390x, which have no
+# musl build). The archive is verified against its published SHA-256 checksum.
+RUN apk add --no-cache curl && \
+    set -eu; \
+    case "${TARGETARCH}-${TARGETVARIANT}" in \
+        amd64-)   asset=x86_64-unknown-linux-musl ;; \
+        arm64-)   asset=aarch64-unknown-linux-musl ;; \
+        arm-v7)   asset=armv7-unknown-linux-musleabihf ;; \
+        arm-v6)   asset=arm-unknown-linux-musleabihf ;; \
+        386-)     asset=i686-unknown-linux-musl ;; \
+        *) echo "unsupported platform: TARGETARCH=$TARGETARCH TARGETVARIANT=$TARGETVARIANT" >&2; exit 1 ;; \
+    esac; \
+    url="https://github.com/astral-sh/ruff/releases/download/${RUFF_VERSION}/ruff-${asset}.tar.gz"; \
+    cd /tmp; \
+    curl --proto '=https' --tlsv1.2 -fsSL "$url" -o "ruff-${asset}.tar.gz"; \
+    curl --proto '=https' --tlsv1.2 -fsSL "${url}.sha256" -o "ruff-${asset}.tar.gz.sha256"; \
+    sha256sum -c "ruff-${asset}.tar.gz.sha256"; \
+    mkdir -p ruff-bin; \
+    tar -xzf "ruff-${asset}.tar.gz" -C ruff-bin --strip-components=1; \
+    mv ruff-bin/ruff /usr/local/bin/ruff; \
+    rm -rf "ruff-${asset}.tar.gz" "ruff-${asset}.tar.gz.sha256" ruff-bin; \
+    apk del curl
+
+RUN ruff --version
+
+CMD ["ruff"]
