@@ -1,104 +1,108 @@
-# Alpine Container Images
+# Alpine container images
 
-Alpine container images built on the official images, published daily, across two variants: `latest` (the newest stable release) and `edge` (rolling).
-
-## Workflow
-
-- Each variant has its own workflow (`.github/workflows/{stable,edge}.yaml`), both built from the same four Dockerfiles — the variant/base image tag is passed in as a build-arg (`VARIANT`, `BASE_TAG`, `PYTHON_TAG`) rather than hardcoded
-- The daily schedule checks whether Alpine has published a new version before rebuilding — a run only republishes if the resolved version differs from what's already in GHCR. Push and manual dispatch always rebuild, since those are explicit requests a version check wouldn't catch (e.g. after editing a Dockerfile)
-- The build matrix for each variant is resolved from `alpine:<variant>`'s upstream manifest at run time rather than hardcoded — see [Platforms](#platforms)
-- Each image carries an `org.opencontainers.image.version` label set to the underlying Alpine version (e.g. `3.24.1`, visible via `docker inspect`)
-- Version-based tags use the Alpine version itself for `latest` (e.g. `3.24.1`) and the upstream snapshot date for `edge` (e.g. `20260805`, extracted from the `_alphaYYYYMMDD` suffix in Alpine's `VERSION_ID`), matching the convention used by the official `alpine` image
+Alpine container images built on the [official `alpine` images](https://hub.docker.com/_/alpine), in two variants: `latest` (the newest stable release) and `edge` (rolling). Each variant comes as a base image plus Python, uv and ruff images on top of it, rebuilt daily.
 
 ## Images
 
-Each variant produces the same four-tier image stack:
+Each variant produces the same four-tier image stack.
 
 ### Base
 
-Minimal `alpine:<variant>` image, upgraded (`apk upgrade`) and with `ca-certificates` installed. Intended as a foundation for other images.
+**Dockerfile:** [`Dockerfile`](Dockerfile)\
+**Base:** `alpine:<variant>`
+
+Minimal Alpine image, upgraded (`apk upgrade`) and with `ca-certificates` installed. Intended as a foundation for other images.
 
 ```
-docker pull ghcr.io/its-me/alpine:latest       # latest
+docker pull ghcr.io/its-me/alpine:latest
 docker pull ghcr.io/its-me/alpine:edge
 ```
 
 ### Python
 
-**Dockerfile:** `Dockerfile.python`
-**Base:** the base image for the same variant
+**Dockerfile:** [`Dockerfile.python`](Dockerfile.python)\
+**Base:** the base image of the same variant
 
-Extends the base image with `python3` and `py3-pip`. Built for the same platforms as the base image for that variant.
+Adds `python3` and `py3-pip`.
 
 ```
-docker pull ghcr.io/its-me/alpine:python       # latest
+docker pull ghcr.io/its-me/alpine:python
 docker pull ghcr.io/its-me/alpine:edge-python
 ```
 
 ### uv
 
-**Dockerfile:** `Dockerfile.uv`
-**Base:** the Python image for the same variant
+**Dockerfile:** [`Dockerfile.uv`](Dockerfile.uv)\
+**Base:** the Python image of the same variant
 
-Extends the Python image with [uv](https://github.com/astral-sh/uv), installed from the official prebuilt musl release binary — unlike glibc-based distros, uv publishes musl binaries for every platform this image builds, so no source compilation is needed anywhere.
+Adds [uv](https://github.com/astral-sh/uv), installed from the official prebuilt musl release binary.
 
 ```
-docker pull ghcr.io/its-me/alpine:uv           # latest
+docker pull ghcr.io/its-me/alpine:uv
 docker pull ghcr.io/its-me/alpine:edge-uv
 ```
 
 ### ruff
 
-**Dockerfile:** `Dockerfile.ruff`
-**Base:** the Python image for the same variant
+**Dockerfile:** [`Dockerfile.ruff`](Dockerfile.ruff)\
+**Base:** the Python image of the same variant
 
-Extends the Python image with [ruff](https://github.com/astral-sh/ruff), installed from the official prebuilt musl release binary and verified against its published SHA-256 checksum.
+Adds [ruff](https://github.com/astral-sh/ruff), installed from the official prebuilt musl release binary and verified against its published SHA-256 checksum.
 
 ```
-docker pull ghcr.io/its-me/alpine:ruff         # latest
+docker pull ghcr.io/its-me/alpine:ruff
 docker pull ghcr.io/its-me/alpine:edge-ruff
 ```
 
-## Platforms
-
-Each variant builds whatever platforms Docker Hub currently publishes for `alpine:<variant>`, resolved from the upstream manifest at build time rather than hardcoded. The uv image additionally always excludes `linux/ppc64le` (uv publishes no build for it at all) and `linux/s390x` (uv only publishes a glibc build, unusable on musl-based Alpine). The ruff image excludes the same two plus `linux/riscv64`, for which ruff publishes no musl build.
-
 ## Tags
 
-| Tag pattern | Description |
-|-------------|-------------|
+`edge` tags are stamped with the upstream snapshot date embedded in Alpine's edge version (e.g. `20260805`), the same convention as the official `alpine` image.
+
+| Tag | Description |
+|-----|-------------|
 | `latest` | `latest` base image |
-| `YYMMDD` | date-stamped `latest` base image |
-| `<alpine version>` | `latest` base image, stamped with the underlying Alpine version (e.g. `3.24.1`) |
+| `YYMMDD` | Date-stamped `latest` base image |
+| `<alpine version>` | `latest` base image, stamped with the Alpine version (e.g. `3.24.1`) |
 | `python` | `latest` Python image |
-| `python-YYMMDD` | date-stamped `latest` Python image |
-| `<alpine version>-python` | `latest` Python image, stamped with the underlying Alpine version |
+| `python-YYMMDD` | Date-stamped `latest` Python image |
+| `<alpine version>-python` | `latest` Python image, stamped with the Alpine version |
 | `uv` | `latest` uv image |
-| `uv-YYMMDD` | date-stamped `latest` uv image |
+| `uv-YYMMDD` | Date-stamped `latest` uv image |
 | `uv-<uv version>` | `latest` uv image, stamped with the bundled uv release (e.g. `uv-0.11.32`) |
 | `ruff` | `latest` ruff image |
-| `ruff-YYMMDD` | date-stamped `latest` ruff image |
+| `ruff-YYMMDD` | Date-stamped `latest` ruff image |
 | `ruff-<ruff version>` | `latest` ruff image, stamped with the bundled ruff release (e.g. `ruff-0.17.6`) |
 | `edge` | `edge` base image |
-| `edge-YYMMDD` | date-stamped `edge` base image |
-| `<snapshot date>` | `edge` base image, stamped with the upstream snapshot date embedded in Alpine's edge version (e.g. `20260805`), same as the official `alpine` image |
+| `edge-YYMMDD` | Date-stamped `edge` base image |
+| `<snapshot date>` | `edge` base image, stamped with the snapshot date |
 | `edge-python` | `edge` Python image |
-| `edge-python-YYMMDD` | date-stamped `edge` Python image |
-| `<snapshot date>-edge-python` | `edge` Python image, stamped with the upstream snapshot date |
+| `edge-python-YYMMDD` | Date-stamped `edge` Python image |
+| `<snapshot date>-edge-python` | `edge` Python image, stamped with the snapshot date |
 | `edge-uv` | `edge` uv image |
-| `edge-uv-YYMMDD` | date-stamped `edge` uv image |
+| `edge-uv-YYMMDD` | Date-stamped `edge` uv image |
 | `edge-uv-<uv version>` | `edge` uv image, stamped with the bundled uv release |
 | `edge-ruff` | `edge` ruff image |
-| `edge-ruff-YYMMDD` | date-stamped `edge` ruff image |
+| `edge-ruff-YYMMDD` | Date-stamped `edge` ruff image |
 | `edge-ruff-<ruff version>` | `edge` ruff image, stamped with the bundled ruff release |
+
+## Platforms
+
+Each variant builds whatever platforms Docker Hub currently publishes for `alpine:<variant>`, resolved from the upstream manifest at build time. The uv image excludes `linux/ppc64le` (uv publishes no build for it) and `linux/s390x` (uv only publishes a glibc build, unusable on musl). The ruff image excludes the same two plus `linux/riscv64`, for which ruff publishes no musl build.
 
 ## Registries
 
 | Registry | Image |
 |----------|-------|
-| GitHub Container Registry | `ghcr.io/its-me/alpine` |
-| Docker Hub | `1tsme/alpine` |
-| Quay.io | `quay.io/itsme/alpine` |
+| GitHub Container Registry | [`ghcr.io/its-me/alpine`](https://ghcr.io/its-me/alpine) |
+| Docker Hub | [`1tsme/alpine`](https://hub.docker.com/r/1tsme/alpine) |
+| Quay.io | [`quay.io/itsme/alpine`](https://quay.io/repository/itsme/alpine) |
+
+## How it's built
+
+- Each variant has its own workflow (`.github/workflows/{stable,edge}.yaml`), both built from the same four Dockerfiles; the variant and base tags are passed in as build-args (`VARIANT`, `BASE_TAG`, `PYTHON_TAG`)
+- Every run rebuilds and republishes the variant's images: daily at 00:00 UTC and on manual dispatch, plus on pushes to `main` for `latest`
+- The platform matrix is resolved from `alpine:<variant>`'s upstream manifest at run time, see [Platforms](#platforms)
+- Each image carries an `org.opencontainers.image.version` label set to the Alpine version (visible via `docker inspect`)
 
 ## License
 
