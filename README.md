@@ -100,7 +100,7 @@ Each variant builds whatever platforms Docker Hub currently publishes for `alpin
 ## How it's built
 
 - Each variant has its own workflow (`.github/workflows/{stable,edge}.yaml`), both built from the same four Dockerfiles; the variant and base tags are passed in as build-args (`VARIANT`, `BASE_TAG`, `PYTHON_TAG`)
-- Every run rebuilds and republishes the variant's images: daily at 00:00 UTC and on manual dispatch, plus on pushes to `main` for `latest`
+- Every run rebuilds and republishes the variant's images: daily at 00:00 UTC and on manual dispatch
 - The platform matrix is resolved from `alpine:<variant>`'s upstream manifest at run time, see [Platforms](#platforms)
 - Each image carries an `org.opencontainers.image.version` label set to the Alpine version (visible via `docker inspect`)
 
