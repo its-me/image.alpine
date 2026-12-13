@@ -145,7 +145,7 @@ jobs:
   assemble-base:
     name: Assemble base in GHCR
     needs: [build-base, resolve-version-base]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     permissions:
       contents: read
       packages: write
@@ -165,8 +165,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - uses: docker/setup-buildx-action@v4
 
       - name: Resolve tags
         id: tags
@@ -316,7 +314,7 @@ jobs:
   assemble-python:
     name: Assemble python in GHCR
     needs: [build-python, resolve-version-python]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     permissions:
       contents: read
       packages: write
@@ -336,8 +334,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - uses: docker/setup-buildx-action@v4
 
       - name: Resolve tags
         id: tags
@@ -504,7 +500,7 @@ jobs:
   assemble-uv:
     name: Assemble uv in GHCR
     needs: [build-uv, resolve-version-uv]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     permissions:
       contents: read
       packages: write
@@ -524,8 +520,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - uses: docker/setup-buildx-action@v4
 
       - name: Resolve tags
         id: tags
@@ -692,7 +686,7 @@ jobs:
   assemble-ruff:
     name: Assemble ruff in GHCR
     needs: [build-ruff, resolve-version-ruff]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     permissions:
       contents: read
       packages: write
@@ -712,8 +706,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - uses: docker/setup-buildx-action@v4
 
       - name: Resolve tags
         id: tags
